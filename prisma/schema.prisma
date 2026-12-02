@@ -1,0 +1,1835 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// 1. MULTI-TENANT & SAAS FOUNDATION MODELS
+// ==========================================
+
+model Tenant {
+  id                   String                 @id @default(uuid())
+  name                 String
+  slug                 String                 @unique
+  code                 String                 @unique
+  status               String                 @default("ACTIVE") // ACTIVE, TRIAL, SUSPENDED, CANCELLED
+  settings             TenantSettings?
+  domains              TenantDomain[]
+  subscription         Subscription?
+  subscriptionEvents   SubscriptionEvent[]
+  subscriptionInvoices SubscriptionInvoice[]
+  entitlements         FeatureEntitlement[]
+  usageRecords         UsageRecord[]
+  roles                Role[]
+  branches             Branch[]
+  users                User[]
+  employees            Employee[]
+  attendances          Attendance[]
+  leaveTypes           LeaveType[]
+  leaveBalances        EmployeeLeaveBalance[]
+  leaveRequests        LeaveRequest[]
+  payrollRuns          PayrollRun[]
+  payrollItems         PayrollItem[]
+  technicianSkills     TechnicianSkill[]
+  employeeDocuments    EmployeeDocument[]
+  employeeInsurances   EmployeeInsurance[]
+  performanceReviews   PerformanceReview[]
+  employeeExits        EmployeeExit[]
+  customers            Customer[]
+  vehicles             Vehicle[]
+  leads                Lead[]
+  services             Service[]
+  quotations           Quotation[]
+  bookings             Booking[]
+  jobCards             JobCard[]
+  products             Product[]
+  productCategories    ProductCategory[]
+  productBrands        ProductBrand[]
+  productBatches       ProductBatch[]
+  stockAlertRules      StockAlertRule[]
+  stockAlerts          StockAlert[]
+  inventoryMovements   InventoryMovement[]
+  suppliers            Supplier[]
+  vendorProducts       VendorProduct[]
+  purchaseOrders       PurchaseOrder[]
+  goodsReceipts        GoodsReceipt[]
+  purchaseBills        PurchaseBill[]
+  vendorPayments       VendorPayment[]
+  invoices             Invoice[]
+  payments             Payment[]
+  expenses             Expense[]
+  dailyReports         DailyBusinessReport[]
+  accountingAdjustments AccountingAdjustment[]
+  campaigns            Campaign[]
+  supportTickets       SupportTicket[]
+  warranties           Warranty[]
+  sops                 SOP[]
+  automationWorkflows  AutomationWorkflow[]
+  automationExecutions AutomationExecution[]
+  actionApprovals      ActionApproval[]
+  communicationLogs    CommunicationLog[]
+  auditLogs            AuditLog[]
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+
+  @@index([status])
+}
+
+model TenantSettings {
+  id             String   @id @default(uuid())
+  tenantId       String   @unique
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  companyName    String   @default("AutoStudio 360 Detailing & Customization")
+  tagline        String   @default("Precision Automotive Perfection")
+  gstin          String   @default("29AABCS1429B1Z2")
+  phone          String   @default("+91 98765 43210")
+  email          String   @default("contact@autostudio360.com")
+  address        String   @default("108, Outer Ring Road, Indiranagar, Bengaluru, Karnataka 560038")
+  currency       String   @default("INR")
+  currencySymbol String   @default("₹")
+  defaultCountry String   @default("IN")
+  defaultTimezone String  @default("Asia/Kolkata")
+  defaultLocale  String   @default("en-IN")
+  supportedCurrencies String @default("INR,USD,EUR,GBP,AED,SAR,AUD,CAD,SGD")
+  measurementSystem   String @default("METRIC") // METRIC, IMPERIAL
+  defaultGstRate Decimal  @default(18.0) @db.Decimal(5, 2)
+  invoicePrefix  String   @default("INV-26-")
+  jobCardPrefix  String   @default("JC-26-")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model TenantDomain {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  domain    String   @unique
+  isPrimary Boolean  @default(false)
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+}
+
+model SubscriptionPlan {
+  id                 String                @id @default(uuid())
+  name               String                @unique // Starter, Professional, Business, Enterprise, Custom
+  code               String                @unique // STARTER, PRO, BIZ, BUSINESS, ENTERPRISE, CUSTOM
+  description        String?
+  priceMonthly       Decimal               @db.Decimal(12, 2)
+  priceYearly        Decimal               @db.Decimal(12, 2)
+  currency           String                @default("INR")
+  maxBranches        Int                   @default(1)
+  maxTechnicians     Int                   @default(5)
+  maxStorageGb       Int                   @default(10)
+  aiQueriesPerMonth  Int                   @default(100)
+  features           String?               // JSON array of feature slugs
+  isCustom           Boolean               @default(false)
+  isPublic           Boolean               @default(true)
+  tierOrder          Int                   @default(1)
+  badge              String?               // e.g. "RECOMMENDED"
+  annualDiscountPercent Int                @default(17)
+  subscriptions      Subscription[]
+  invoices           SubscriptionInvoice[]
+  active             Boolean               @default(true)
+  createdAt          DateTime              @default(now())
+}
+
+model Subscription {
+  id                    String                @id @default(uuid())
+  tenantId              String                @unique
+  tenant                Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  planId                String
+  plan                  SubscriptionPlan      @relation(fields: [planId], references: [id])
+  status                String                @default("TRIAL") // TRIAL, ACTIVE, PAST_DUE, GRACE_PERIOD, SUSPENDED, CANCELLED
+  billingCycle          String                @default("MONTHLY") // MONTHLY, YEARLY
+  currentPeriodEnd      DateTime
+  trialEndsAt           DateTime?
+  cancelAtPeriodEnd     Boolean               @default(false)
+  paymentGateway        String?               @default("MANUAL") // RAZORPAY, STRIPE, MANUAL
+  gatewaySubscriptionId String?
+  invoices              SubscriptionInvoice[]
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  @@index([status])
+}
+
+model SubscriptionEvent {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  eventType String   // SUBSCRIPTION_CREATED, PAYMENT_SUCCEEDED, PAYMENT_FAILED, PLAN_CHANGED
+  eventId   String?  // Gateway event ID for idempotency deduplication
+  payload   String   // JSON payload for idempotency
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, eventType])
+  @@index([eventId])
+}
+
+model SubscriptionInvoice {
+  id                 String            @id @default(uuid())
+  tenantId           String
+  tenant             Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subscriptionId     String
+  subscription       Subscription      @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  planId             String?
+  plan               SubscriptionPlan? @relation(fields: [planId], references: [id])
+  invoiceNumber      String            @unique // e.g. SUB-26-00001
+  amount             Decimal           @db.Decimal(12, 2)
+  taxAmount          Decimal           @default(0.0) @db.Decimal(12, 2)
+  totalAmount        Decimal           @db.Decimal(12, 2)
+  currency           String            @default("INR")
+  status             String            @default("PAID") // PENDING, PAID, FAILED, REFUNDED
+  billingCycle       String            @default("MONTHLY") // MONTHLY, YEARLY
+  billingPeriodStart DateTime
+  billingPeriodEnd   DateTime
+  paymentMethod      String?           @default("GATEWAY")
+  gatewayPaymentId   String?
+  paidAt             DateTime?
+  pdfUrl             String?
+  createdAt          DateTime          @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([status])
+}
+
+model FeatureEntitlement {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  featureKey String   // custom_domain, advanced_reports, ai_copilot, whatsapp_cloud
+  enabled    Boolean  @default(true)
+  limitValue Int?     // Optional limit
+  createdAt  DateTime @default(now())
+
+  @@unique([tenantId, featureKey])
+  @@index([tenantId])
+}
+
+model UsageRecord {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  metricKey  String   // STORAGE_BYTES, AI_QUERIES, WHATSAPP_SENT
+  quantity   Float    @default(0.0)
+  recordedAt DateTime @default(now())
+
+  @@index([tenantId, metricKey])
+}
+
+model Role {
+  id             String           @id @default(uuid())
+  tenantId       String?          // null for platform superadmin roles
+  tenant         Tenant?          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name           String           // PLATFORM_SUPER_ADMIN, STUDIO_ADMIN, ACCOUNTANT, HR_MANAGER, etc.
+  description    String?
+  hierarchyLevel Int              @default(4) // 1=SUPER_ADMIN, 2=STUDIO_ADMIN, 3=DEPT_MANAGER, 4=STAFF
+  department     String?          // FINANCE, HR, SERVICE, POS, INVENTORY, PURCHASE, RECEPTION, ADMIN
+  isSystem       Boolean          @default(false)
+  isTemplate     Boolean          @default(false)
+  users          UserRole[]
+  permissions    RolePermission[]
+  createdAt      DateTime         @default(now())
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+}
+
+model Permission {
+  id            String                   @id @default(uuid())
+  slug          String                   @unique // e.g. crm.leads.read, finance.invoices.create
+  module        String                   // dashboard, workshop, products, pos, inventory, billing, vendors, reports, customers, services, crm, quotations, portal, ai, employees, hrms, finance, subscription, settings, platform, access_control
+  action        String                   @default("VIEW") // VIEW, CREATE, EDIT, DELETE, APPROVE, EXPORT, MANAGE, CONFIGURE
+  description   String
+  roles         RolePermission[]
+  userOverrides UserPermissionOverride[]
+  createdAt     DateTime                 @default(now())
+
+  @@index([module])
+}
+
+model UserRole {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roleId    String
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, roleId])
+  @@index([userId])
+}
+
+model RolePermission {
+  id           String     @id @default(uuid())
+  roleId       String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+}
+
+model UserBranchAccess {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branchId  String
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, branchId])
+  @@index([userId])
+}
+
+model UserSession {
+  id               String    @id @default(uuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String    @unique
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId     String?
+  action     String   // CREATE, UPDATE, DELETE, LOGIN, EXPORT
+  entityType String   // Customer, JobCard, Invoice, etc.
+  entityId   String?
+  details    String?  // JSON summary of change
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([tenantId, entityType])
+}
+
+// ==========================================
+// 2. CORE DOMAIN MODELS (TENANT-SCOPED)
+// ==========================================
+
+model User {
+  id                 String                   @id @default(uuid())
+  tenantId           String
+  tenant             Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email              String
+  username           String?
+  employeeCode       String?
+  passwordHash       String
+  name               String
+  role               String                   @default("ADVISOR")
+  hierarchyLevel     Int                      @default(4) // 1=SUPER_ADMIN, 2=STUDIO_ADMIN, 3=DEPT_MANAGER, 4=STAFF
+  department         String?
+  designation        String?
+  reportingManagerId String?
+  phone              String?
+  avatar             String?
+  active             Boolean                  @default(true)
+  accountStatus      String                   @default("ACTIVE") // ACTIVE, INACTIVE, PENDING_INVITE, SUSPENDED
+  canDelegate        Boolean                  @default(false)
+  mfaEnabled         Boolean                  @default(false)
+  mfaSecret          String?
+  inviteToken        String?                  @unique
+  inviteExpiresAt    DateTime?
+  resetToken         String?                  @unique
+  resetExpiresAt     DateTime?
+  lastLoginAt        DateTime?
+  permissionVersion  Int                      @default(1)
+  userRoles          UserRole[]
+  permissionOverrides UserPermissionOverride[]
+  branchAccess       UserBranchAccess[]
+  sessions           UserSession[]
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+}
+
+model UserPermissionOverride {
+  id           String     @id @default(uuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permissionId String
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  effect       String     @default("GRANT") // GRANT, REVOKE
+  grantedBy    String?
+  createdAt    DateTime   @default(now())
+
+  @@unique([userId, permissionId])
+  @@index([userId])
+}
+
+model Branch {
+  id           String             @id @default(uuid())
+  tenantId     String
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name         String
+  code         String
+  city         String
+  address      String
+  phone        String
+  manager      String
+  isDefault    Boolean            @default(false)
+  currency     String             @default("INR")
+  currencySymbol String           @default("₹")
+  country      String             @default("IN")
+  timezone     String             @default("Asia/Kolkata")
+  locale       String             @default("en-IN")
+  measurementSystem String          @default("METRIC") // METRIC, IMPERIAL
+  userAccess   UserBranchAccess[]
+  jobCards     JobCard[]
+  bookings     Booking[]
+  employees    Employee[]
+  invoices     Invoice[]
+  payments     Payment[]
+  accountingAdjustments AccountingAdjustment[]
+  createdAt    DateTime           @default(now())
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+}
+
+model Employee {
+  id                 String                 @id @default(uuid())
+  tenantId           String
+  tenant             Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeCode       String?                // e.g. AS-EMP-101
+  name               String
+  email              String
+  phone              String
+  role               String                 @default("TECHNICIAN")
+  department         String                 // Detailing, Modification, PPF, Electrical, Management, Finance, Sales
+  designation        String
+  avatar             String?
+  activeJobs         Int                    @default(0)
+  completedJobs      Int                    @default(0)
+  rating             Float                  @default(4.8)
+  active             Boolean                @default(true)
+  
+  // Extended HRMS Profile Attributes
+  branchId           String?
+  branch             Branch?                @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  employmentType     String                 @default("FULL_TIME") // FULL_TIME, PART_TIME, CONTRACT, INTERN
+  employmentStatus   String                 @default("CONFIRMED") // PROBATION, CONFIRMED, NOTICE_PERIOD, EXITED, SUSPENDED
+  joiningDate        DateTime               @default(now())
+  probationEndDate   DateTime?
+  confirmationDate   DateTime?
+  dob                DateTime?
+  gender             String?                // MALE, FEMALE, OTHER, PREFER_NOT_TO_SAY
+  bloodGroup         String?                // A+, B+, O+, AB+, etc.
+  address            String?
+  emergencyContact   String?
+  panNumber          String?
+  aadhaarMasked      String?
+  bankName           String?
+  bankAccountNumber  String?
+  bankIfsc           String?
+  
+  // Compensation & Payroll Structure
+  basicSalary        Decimal                @default(25000.00) @db.Decimal(12, 2)
+  hra                Decimal                @default(10000.00) @db.Decimal(12, 2)
+  conveyance         Decimal                @default(3000.00) @db.Decimal(12, 2)
+  specialAllowance   Decimal                @default(5000.00) @db.Decimal(12, 2)
+  pfApplicable       Boolean                @default(true)
+  esiApplicable      Boolean                @default(false)
+  ptApplicable       Boolean                @default(true)
+  tdsApplicable      Boolean                @default(false)
+  
+  // Relations
+  attendances        Attendance[]
+  leaveBalances      EmployeeLeaveBalance[]
+  leaveRequests      LeaveRequest[]
+  payrollItems       PayrollItem[]
+  documents          EmployeeDocument[]
+  insurances         EmployeeInsurance[]
+  skills             TechnicianSkill[]
+  performanceReviews PerformanceReview[]
+  exitRecord         EmployeeExit?
+  
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @default(now()) @updatedAt
+
+  @@unique([tenantId, email])
+  @@index([tenantId])
+  @@index([branchId])
+}
+
+model Customer {
+  id            String          @id @default(uuid())
+  tenantId      String
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customerCode  String?
+  name          String
+  phone         String
+  whatsapp      String?
+  email         String?
+  city          String?
+  area          String?
+  address       String?
+  avatarUrl     String?
+  customerType  String          @default("REGULAR") // NEW, REGULAR, PREMIUM, VIP, CORPORATE
+  notes         String?
+  lifetimeValue Decimal         @default(0.0) @db.Decimal(12, 2)
+  vehicles      Vehicle[]
+  jobCards      JobCard[]
+  quotations    Quotation[]
+  invoices      Invoice[]
+  tickets       SupportTicket[]
+  warranties    Warranty[]
+  leads         Lead[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([tenantId, phone])
+  @@index([tenantId])
+  @@index([tenantId, customerType])
+}
+
+model Vehicle {
+  id                 String          @id @default(uuid())
+  tenantId           String
+  tenant             Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customerId         String
+  customer           Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  type               String          @default("CAR") // CAR, BIKE
+  brand              String          // Hyundai, BMW, Royal Enfield, etc.
+  model              String          // Creta, 3 Series, Classic 350
+  variant            String?
+  year               Int?
+  color              String?
+  registrationNumber String          // e.g. KA-01-MJ-4050
+  fuelType           String?         // Petrol, Diesel, EV, Hybrid
+  odometer           Int?            // in KM
+  photos             String?         // JSON array of strings
+  jobCards           JobCard[]
+  quotations         Quotation[]
+  tickets            SupportTicket[]
+  warranties         Warranty[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@unique([tenantId, registrationNumber])
+  @@index([tenantId])
+  @@index([customerId])
+}
+
+model Lead {
+  id                     String         @id @default(uuid())
+  tenantId               String
+  tenant                 Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  enquiryNumber          String?
+  customerId             String?
+  customer               Customer?      @relation(fields: [customerId], references: [id])
+  customerName           String
+  phone                  String
+  customerWhatsapp       String?
+  email                  String?
+  city                   String?
+  area                   String?
+  customerType           String?        @default("REGULAR")
+  preferredContact       String?        @default("PHONE")
+  vehicleType            String         @default("CAR") // CAR, BIKE
+  vehicleCategory        String?        // HATCHBACK, SEDAN, SUV, LUXURY, SUPERBIKE, etc.
+  vehicleBrand           String?
+  vehicleModel           String?
+  vehicleRegistration    String?
+  vehicleYear            Int?
+  vehicleColor           String?
+  vehicleCondition       String?        // MINT, GOOD, MODERATE, SWIRLED, SEVERELY_SCRATCHED
+  requiredService        String
+  requestedServices      String?        // JSON string array of requested service objects
+  budget                 Decimal?       @db.Decimal(12, 2)
+  source                 String         // META_ADS, INSTAGRAM, WEBSITE, WHATSAPP, WALK_IN, REFERRAL, CALL
+  campaignName           String?
+  assignedTo             String?        // Salesperson name
+  priority               String         @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  status                 String         @default("NEW") // NEW, CONTACTED, QUALIFIED, CONSULTATION, QUOTATION_SENT, NEGOTIATION, WON, LOST
+  expectedConversionDate DateTime?
+  nextFollowUpDate       DateTime?
+  lastInteractionDate    DateTime?
+  specialInstructions    String?
+  pickupDrop             Boolean        @default(false)
+  preferredAppointmentDate DateTime?
+  lostReason             String?
+  notes                  String?
+  convertedCustomerId    String?
+  leadActivities         LeadActivity[]
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  @@index([tenantId, status])
+  @@index([tenantId, priority])
+  @@index([customerId])
+}
+
+model LeadActivity {
+  id         String   @id @default(uuid())
+  leadId     String
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type       String   // CALL, WHATSAPP, EMAIL, NOTE, FOLLOW_UP, STAGE_CHANGE, QUOTATION_CREATED
+  summary    String
+  details    String?
+  author     String   @default("Sales Advisor")
+  createdAt  DateTime @default(now())
+
+  @@index([leadId])
+}
+
+model Service {
+  id                 String               @id @default(uuid())
+  tenantId           String
+  tenant             Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  serviceCode        String?
+  category           String               // CAR_DETAILING, CAR_PAINT_PROTECTION, CAR_PPF, CAR_MODIFICATION, BIKE_DETAILING, BIKE_PPF, BIKE_MODIFICATION, ACCESSORIES
+  name               String
+  description        String
+  specifications     String?
+  durationHours      Float                @default(4.0)
+  basePrice          Decimal              @db.Decimal(12, 2)
+  labourCost         Decimal              @default(0.0) @db.Decimal(12, 2)
+  gstRate            Decimal              @default(18.0) @db.Decimal(5, 2)
+  materialsNeeded    String?              // JSON string description
+  applicableType     String               @default("ALL") // CAR, BIKE, ALL
+  warrantyMonths     Int                  @default(12)
+  imageUrl           String?
+  gallery            String?              // JSON string array
+  benefits           String?              // JSON string array
+  processSteps       String?              // JSON string array
+  includedActivities String?              // JSON string array
+  excludedActivities String?              // JSON string array
+  brands             String?              // JSON string array
+  pricingTiers       String?              // JSON string object mapping vehicle categories to prices
+  addons             String?              // JSON string array
+  popular            Boolean              @default(false)
+  recommended        Boolean              @default(false)
+  customerFacing     String?
+  skillCategory      String?              // PPF, CERAMIC, DETAILING, MODIFICATION
+  jobCardItems       JobCardServiceItem[]
+  active             Boolean              @default(true)
+  createdAt          DateTime             @default(now())
+
+  @@unique([tenantId, name])
+  @@index([tenantId, category])
+}
+
+model Quotation {
+  id                 String          @id @default(uuid())
+  tenantId           String
+  tenant             Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId           String?
+  quotationNumber    String
+  customerId         String
+  customer           Customer        @relation(fields: [customerId], references: [id])
+  vehicleId          String?
+  vehicle            Vehicle?        @relation(fields: [vehicleId], references: [id])
+  status             String          @default("DRAFT") // DRAFT, GENERATED, SHARED, AWAITING_APPROVAL, APPROVED, REJECTED, EXPIRED, CONVERTED_TO_INVOICE, CANCELLED
+  classification     String          @default("SERVICE") // SERVICE, PRODUCT_RETAIL, PRODUCT_WHOLESALE, MIXED
+  convertedInvoiceId String?
+  shareToken         String?         @unique
+  pdfUrl             String?
+  currency           String          @default("INR")
+  currencySymbol     String          @default("₹")
+  exchangeRate       Decimal         @default(1.0) @db.Decimal(12, 6)
+  subtotal           Decimal         @db.Decimal(12, 2)
+  discount           Decimal         @default(0.0) @db.Decimal(12, 2)
+  taxableAmount      Decimal         @default(0.0) @db.Decimal(12, 2)
+  cgst               Decimal         @default(0.0) @db.Decimal(12, 2)
+  sgst               Decimal         @default(0.0) @db.Decimal(12, 2)
+  igst               Decimal         @default(0.0) @db.Decimal(12, 2)
+  gstAmount          Decimal         @db.Decimal(12, 2)
+  totalAmount        Decimal         @db.Decimal(12, 2)
+  isInterstate       Boolean         @default(false)
+  isGstInclusive     Boolean         @default(false)
+  notes              String?
+  termsConditions    String?
+  customerReference  String?
+  createdBy          String?
+  version            Int             @default(1)
+  approvedAt         DateTime?
+  approvedBy         String?
+  approvalMethod     String?         // ONLINE_LINK, WHATSAPP, PHONE, IN_PERSON, ADMIN_OVERRIDE
+  rejectedAt         DateTime?
+  rejectionReason    String?
+  sharedAt           DateTime?
+  shareStatus        String?         // NOT_SHARED, PREPARED, SHARE_INITIATED, SENT, FAILED
+  activityHistory    String?         // JSON array of timestamped activity events
+  validUntil         DateTime
+  items              QuotationItem[]
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  @@unique([tenantId, quotationNumber])
+  @@index([tenantId, status])
+  @@index([customerId])
+}
+
+model QuotationItem {
+  id           String    @id @default(uuid())
+  quotationId  String
+  quotation    Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  itemType     String    @default("PRODUCT") // PRODUCT, SERVICE
+  productId    String?
+  serviceId    String?
+  productImage String?
+  serviceName  String
+  description  String?
+  sku          String?
+  hsnSac       String?
+  unitPrice    Decimal   @db.Decimal(12, 2)
+  quantity     Decimal   @default(1.0) @db.Decimal(12, 2)
+  unit         String?   @default("Nos")
+  discount     Decimal   @default(0.0) @db.Decimal(12, 2)
+  taxableValue Decimal   @default(0.0) @db.Decimal(12, 2)
+  gstRate      Decimal   @default(18.0) @db.Decimal(5, 2)
+  gstAmount    Decimal   @default(0.0) @db.Decimal(12, 2)
+  totalPrice   Decimal   @db.Decimal(12, 2)
+
+  @@index([quotationId])
+  @@index([productId])
+  @@index([serviceId])
+}
+
+model Booking {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId           String?
+  branch             Branch?  @relation(fields: [branchId], references: [id])
+  bookingNumber      String
+  customerName       String
+  customerPhone      String
+  vehicleModel       String
+  registrationNumber String?
+  services           String   // comma or json
+  bookingDate        DateTime
+  timeSlot           String   // 09:00 AM - 11:00 AM
+  bayAssigned        String?
+  status             String   @default("CONFIRMED") // PENDING, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW
+  notes              String?
+  createdAt          DateTime @default(now())
+
+  @@unique([tenantId, bookingNumber])
+  @@index([tenantId, bookingDate])
+  @@index([tenantId, status])
+}
+
+model JobCard {
+  id                    String              @id @default(uuid())
+  tenantId              String
+  tenant                Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId              String?
+  branch                Branch?             @relation(fields: [branchId], references: [id])
+  jobCardNumber         String
+  trackingToken         String              @unique // Globally unguessable secure token for customer portal
+  customerId            String
+  customer              Customer            @relation(fields: [customerId], references: [id])
+  vehicleId             String
+  vehicle               Vehicle             @relation(fields: [vehicleId], references: [id])
+  serviceAdvisor        String              // Name of advisor
+  technicians           String              // Comma-separated or JSON
+  status                String              @default("VEHICLE_RECEIVED")
+  // 10 WORKSHOP STAGES:
+  // VEHICLE_RECEIVED, INITIAL_INSPECTION, WORK_APPROVAL, PREPARATION, IN_PROGRESS,
+  // QUALITY_CHECK, REWORK_REQUIRED, FINAL_INSPECTION, READY_FOR_DELIVERY, DELIVERED
+  priority              String              @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  servicesList          String              // Comma separated services
+  estimatedCost         Decimal             @db.Decimal(12, 2)
+  advancePaid           Decimal             @default(0.0) @db.Decimal(12, 2)
+  startDate             DateTime            @default(now())
+  estimatedDeliveryDate DateTime
+  actualCompletionDate  DateTime?
+  customerNotes         String?
+  internalNotes         String?
+
+  // Intelligent Job Card System Extensions (v1.0):
+  category              String              @default("DETAILING") // GARAGE, DETAILING, MODIFICATION
+  vehicleCategory       String              @default("CAR") // CAR, BIKE
+  metadataJson          String?             // Structured category-specific attributes (brief, specs, paint analysis, etc.)
+  complaintsJson        String?             // Customer complaints, symptoms, noise/vibration
+  workInstructionsJson  String?             // Diagnostic findings, repair instructions
+  partsJson             String?             // Itemized parts [{name, partNumber, brand, qty, unitPrice, supplier, status}]
+  labourJson            String?             // Itemized labour [{description, technician, hours, rate, amount}]
+  aiAnalysisJson        String?             // AI extraction findings, detected issues, recommendations
+  customerApprovalStatus String             @default("NOT_REQUIRED") // NOT_REQUIRED, PENDING, APPROVED, REJECTED
+  customerSignature     String?             // Digital signature base64 / SVG
+  technicianSignature   String?             // Technician verification signature
+  advisorSignature      String?             // Service advisor sign-off
+  qcChecklistJson       String?             // Category-specific QC findings
+  warrantyDetailsJson   String?             // Warranty coverage, registration, validity, maintenance notes
+  gstRate               Decimal             @default(18.0) @db.Decimal(5, 2)
+  discountAmount        Decimal             @default(0.0) @db.Decimal(12, 2)
+  subtotal              Decimal?            @db.Decimal(12, 2)
+  taxAmount             Decimal?            @db.Decimal(12, 2)
+  grandTotal            Decimal?            @db.Decimal(12, 2)
+
+  tasks                 Task[]
+  serviceItems          JobCardServiceItem[]
+  projectUpdates        ProjectUpdate[]
+  panelProgress         VehiclePanelProgress[]
+  qualityInspection     QualityInspection?
+  inventoryMovements    InventoryMovement[]
+  invoice               Invoice?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  @@unique([tenantId, jobCardNumber])
+  @@index([tenantId, status])
+  @@index([tenantId, category])
+  @@index([tenantId, estimatedDeliveryDate])
+  @@index([customerId])
+  @@index([vehicleId])
+}
+
+model JobCardServiceItem {
+  id                 String    @id @default(uuid())
+  jobCardId          String
+  jobCard            JobCard   @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  serviceId          String?
+  service            Service?  @relation(fields: [serviceId], references: [id])
+  serviceName        String
+  category           String    @default("CAR_DETAILING")
+  imageUrl           String?
+  description        String?
+  productBrand       String?
+  package            String?
+  labourCharge       Decimal   @default(0.0) @db.Decimal(12, 2)
+  materialCharge     Decimal   @default(0.0) @db.Decimal(12, 2)
+  warranty           String?
+  status             String    @default("PENDING") // PENDING, IN_PROGRESS, COMPLETED, QC_PASSED
+  checklist          String?   // JSON array of checklist items
+  assignedTechnician String?
+  createdAt          DateTime  @default(now())
+
+  @@index([jobCardId])
+}
+
+model Task {
+  id            String    @id @default(uuid())
+  jobCardId     String
+  jobCard       JobCard   @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  title         String
+  description   String?
+  assignedTo    String
+  status        String    @default("PENDING") // PENDING, IN_PROGRESS, COMPLETED
+  priority      String    @default("MEDIUM")
+  checklistJson String?   // JSON array of [{item: string, done: boolean}]
+  dueDate       DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([jobCardId])
+}
+
+model ProjectUpdate {
+  id                  String    @id @default(uuid())
+  jobCardId           String
+  jobCard             JobCard   @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  stage               String    // Current stage name
+  title               String
+  description         String
+  mediaFiles          String    // JSON array of { url: string, type: 'photo' | 'video', caption: string }
+  uploadedBy          String
+  isCustomerVisible   Boolean   @default(true) // STRICT SECURITY BOUNDARY
+  customerApprovalReq Boolean   @default(false)
+  customerApproved    Boolean   @default(false)
+  customerApprovedAt  DateTime?
+  createdAt           DateTime  @default(now())
+
+  @@index([jobCardId, isCustomerVisible])
+}
+
+model QualityInspection {
+  id                String   @id @default(uuid())
+  jobCardId         String   @unique
+  jobCard           JobCard  @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  inspectorName     String
+  paintFinishPassed Boolean  @default(true)
+  cleanlinessPassed Boolean  @default(true)
+  coatingPassed     Boolean  @default(true)
+  alignmentPassed   Boolean  @default(true)
+  interiorPassed    Boolean  @default(true)
+  exteriorPassed    Boolean  @default(true)
+  overallStatus     String   @default("PASSED") // PASSED, REWORK_REQUIRED
+  reworkNotes       String?
+  inspectionPhotos  String?  // JSON
+  inspectedAt       DateTime @default(now())
+
+  @@index([overallStatus])
+}
+
+model SOP {
+  id                 String   @id @default(uuid())
+  tenantId           String
+  tenant             Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category           String   // Ceramic Coating, PPF, Paint Correction, Interior, Inspection, Delivery
+  title              String
+  description        String
+  checklistJson      String   // JSON array of strings
+  safetyInstructions String?
+  requiredMaterials  String?
+  estimatedMinutes   Int      @default(60)
+  active             Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  @@index([tenantId, category])
+}
+
+model ProductCategory {
+  id               String            @id @default(uuid())
+  tenantId         String
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name             String
+  code             String
+  description      String?
+  parentCategoryId String?
+  parentCategory   ProductCategory?  @relation("CategoryHierarchy", fields: [parentCategoryId], references: [id])
+  subcategories    ProductCategory[] @relation("CategoryHierarchy")
+  hsnSac           String?           @default("3402")
+  defaultGstRate   Decimal           @default(18.0) @db.Decimal(5, 2)
+  status           String            @default("ACTIVE") // ACTIVE, INACTIVE
+  products         Product[]
+  alertRules       StockAlertRule[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+}
+
+model ProductBrand {
+  id              String    @id @default(uuid())
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name            String
+  code            String
+  logoUrl         String?
+  description     String?
+  website         String?
+  isPpfSpecialist Boolean   @default(false)
+  status          String    @default("ACTIVE") // ACTIVE, INACTIVE
+  products        Product[]
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId, status])
+}
+
+model Product {
+  id                  String              @id @default(uuid())
+  tenantId            String
+  tenant              Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sku                 String
+  barcode             String?
+  name                String
+  category            String              // Ceramic Coating, PPF Rolls, Polishing, Liquids, Tools, Accessories
+  categoryId          String?
+  productCategory     ProductCategory?    @relation(fields: [categoryId], references: [id])
+  subcategoryId       String?
+  brand               String
+  brandId             String?
+  productBrand        ProductBrand?       @relation(fields: [brandId], references: [id])
+  description         String?
+  supplierId          String?
+  supplier            Supplier?           @relation(fields: [supplierId], references: [id])
+  purchasePrice       Decimal             @db.Decimal(12, 2)
+  sellingPrice        Decimal             @db.Decimal(12, 2) // Standard Retail
+  retailPrice         Decimal?            @db.Decimal(12, 2)
+  wholesalePrice      Decimal?            @db.Decimal(12, 2)
+  minWholesaleQty     Decimal?            @default(1.0) @db.Decimal(12, 2)
+  maxDiscountPercent  Decimal?            @default(0.0) @db.Decimal(5, 2)
+  gstRate             Decimal             @default(18.0) @db.Decimal(5, 2)
+  hsnCode             String?             @default("3402")
+  isGstInclusive      Boolean             @default(false)
+  stockQuantity       Decimal             @default(0.0) @db.Decimal(12, 2)
+  reservedStock       Decimal             @default(0.0) @db.Decimal(12, 2)
+  minStockLevel       Decimal             @default(5.0) @db.Decimal(12, 2)
+  maxStockLevel       Decimal?            @db.Decimal(12, 2)
+  reorderQuantity     Decimal?            @default(5.0) @db.Decimal(12, 2)
+  unit                String              // Bottle, Roll, Litre, Kit, Piece, Nos, Metre, Can
+  location            String?             // Bay A, Rack 2, Shelf 3
+  status              String              @default("ACTIVE") // ACTIVE, INACTIVE, DISCONTINUED
+  imageUrl            String?
+  manufacturer        String?
+  warrantyInfo        String?
+
+  // Film-specific attributes (PPF / Vinyl / Tint)
+  ppfSeries           String?             // e.g. UMI Ultimate Plus, Rodim Protec
+  ppfFilmType         String?             // TPU, TPH, Cast
+  ppfFinish           String?             // GLOSS, MATTE, SATIN
+  ppfRollWidthMm      Decimal?            @db.Decimal(8, 2) // e.g. 1520 mm
+  ppfRollLengthM      Decimal?            @db.Decimal(8, 2) // e.g. 15 m
+  ppfThicknessMicrons Decimal?            @db.Decimal(8, 2) // e.g. 195 microns
+  ppfWarrantyYears    Int?                // 5, 7, 10 years
+
+  batches             ProductBatch[]
+  alertRules          StockAlertRule[]
+  stockAlerts         StockAlert[]
+  vendorProducts      VendorProduct[]
+  goodsReceiptItems   GoodsReceiptItem[]
+  invoiceItems        InvoiceItem[]
+  movements           InventoryMovement[]
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  @@unique([tenantId, sku])
+  @@index([tenantId, category])
+  @@index([tenantId, brand])
+  @@index([tenantId, status])
+  @@index([barcode])
+}
+
+model ProductBatch {
+  id                String              @id @default(uuid())
+  tenantId          String
+  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  productId         String
+  product           Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  batchNumber       String
+  manufacturingDate DateTime?
+  expiryDate        DateTime?
+  quantity          Decimal             @db.Decimal(12, 2)
+  costPerUnit       Decimal             @db.Decimal(12, 2)
+  supplierId        String?
+  status            String              @default("ACTIVE") // ACTIVE, EXPIRED, DEPLETED, QUARANTINED
+  notes             String?
+  movements         InventoryMovement[]
+  createdAt         DateTime            @default(now())
+
+  @@unique([tenantId, productId, batchNumber])
+  @@index([tenantId, expiryDate])
+  @@index([status])
+}
+
+model InventoryMovement {
+  id             String        @id @default(uuid())
+  tenantId       String
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product       @relation(fields: [productId], references: [id])
+  type           String        // STOCK_IN, STOCK_OUT_JOB, ADJUSTMENT, RETURN, PRODUCT_SALE
+  movementType   String?       @default("STOCK_ADJUSTMENT") // OPENING_STOCK, PURCHASE_RECEIVED, PRODUCT_SALE, SERVICE_CONSUMPTION, CUSTOMER_RETURN, VENDOR_RETURN, STOCK_ADJUSTMENT, DAMAGE, EXPIRY, TRANSFER_IN, TRANSFER_OUT, CORRECTION_REVERSAL
+  quantity       Decimal       @db.Decimal(12, 2)
+  beforeQuantity Decimal?      @db.Decimal(12, 2)
+  afterQuantity  Decimal?      @db.Decimal(12, 2)
+  unit           String?
+  jobCardId      String?
+  jobCard        JobCard?      @relation(fields: [jobCardId], references: [id])
+  referenceId    String?       // InvoiceId, POId, ReturnId, JobCardId
+  batchId        String?
+  batch          ProductBatch? @relation(fields: [batchId], references: [id])
+  userId         String?
+  costPerUnit    Decimal       @db.Decimal(12, 2)
+  notes          String?
+  createdAt      DateTime      @default(now())
+
+  @@index([tenantId])
+  @@index([productId])
+  @@index([jobCardId])
+  @@index([movementType])
+  @@index([createdAt])
+}
+
+model StockAlertRule {
+  id               String           @id @default(uuid())
+  tenantId         String
+  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  alertType        String           // CATEGORY, PRODUCT
+  categoryId       String?
+  category         ProductCategory? @relation(fields: [categoryId], references: [id])
+  productId        String?
+  product          Product?         @relation(fields: [productId], references: [id])
+  minStockQuantity Decimal          @db.Decimal(12, 2)
+  unit             String
+  reorderQuantity  Decimal?         @db.Decimal(12, 2)
+  alertFrequency   String           @default("DAILY") // IMMEDIATE, DAILY, WEEKLY
+  alertSeverity    String           @default("LOW") // LOW, CRITICAL, OUT_OF_STOCK
+  enabled          Boolean          @default(true)
+  alerts           StockAlert[]
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([tenantId, alertType])
+}
+
+model StockAlert {
+  id             String          @id @default(uuid())
+  tenantId       String
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product         @relation(fields: [productId], references: [id])
+  ruleId         String?
+  rule           StockAlertRule? @relation(fields: [ruleId], references: [id])
+  alertLevel     String          // LOW, CRITICAL, OUT_OF_STOCK, OVERSTOCK, EXPIRY_RISK
+  message        String
+  currentStock   Decimal         @db.Decimal(12, 2)
+  threshold      Decimal         @db.Decimal(12, 2)
+  unit           String          @default("Nos")
+  status         String          @default("ACTIVE") // ACTIVE, ACKNOWLEDGED, RESOLVED
+  acknowledgedAt DateTime?
+  acknowledgedBy String?
+  createdAt      DateTime        @default(now())
+
+  @@index([tenantId, status])
+  @@index([productId])
+}
+
+model Supplier {
+  id             String          @id @default(uuid())
+  tenantId       String
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name           String
+  businessName   String?
+  contactPerson  String
+  phone          String
+  whatsapp       String?
+  email          String
+  gstin          String?
+  address        String?
+  state          String?
+  vendorCategory String?         @default("GENERAL") // CHEMICALS, PPF_FILMS, TOOLS, CONSUMABLES, EQUIPMENT, GENERAL
+  paymentTerms   String?         // Net 30, COD, Net 15, Advance
+  bankName       String?
+  bankAccountNo  String?
+  bankIfsc       String?
+  status         String          @default("ACTIVE") // ACTIVE, INACTIVE
+  notes          String?
+  products       Product[]
+  vendorProducts VendorProduct[]
+  purchaseOrders PurchaseOrder[]
+  goodsReceipts  GoodsReceipt[]
+  purchaseBills  PurchaseBill[]
+  vendorPayments VendorPayment[]
+  createdAt      DateTime        @default(now())
+
+  @@index([tenantId, status])
+}
+
+model VendorProduct {
+  id               String    @id @default(uuid())
+  tenantId         String
+  tenant           Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  vendorId         String
+  vendor           Supplier  @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  productId        String
+  product          Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  vendorSku        String?
+  purchasePrice    Decimal   @db.Decimal(12, 2)
+  minOrderQty      Decimal?  @default(1.0) @db.Decimal(12, 2)
+  leadTimeDays     Int?      @default(3)
+  isPreferred      Boolean   @default(false)
+  lastPurchaseDate DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@unique([tenantId, vendorId, productId])
+  @@index([vendorId])
+  @@index([productId])
+}
+
+model PurchaseOrder {
+  id             String          @id @default(uuid())
+  tenantId       String
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  poNumber       String
+  supplierId     String
+  supplier       Supplier        @relation(fields: [supplierId], references: [id])
+  status         String          @default("DRAFT") // DRAFT, SENT, RECEIVED, PARTIALLY_RECEIVED, CANCELLED
+  totalAmount    Decimal         @db.Decimal(12, 2)
+  itemsJson      String          // JSON of items [{productId, name, qty, unit, cost, gstRate}]
+  orderDate      DateTime        @default(now())
+  deliveryDate   DateTime?
+  goodsReceipts  GoodsReceipt[]
+  purchaseBills  PurchaseBill[]
+
+  @@unique([tenantId, poNumber])
+  @@index([tenantId, status])
+}
+
+model GoodsReceipt {
+  id             String             @id @default(uuid())
+  tenantId       String
+  tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  grnNumber      String
+  poId           String?
+  purchaseOrder  PurchaseOrder?     @relation(fields: [poId], references: [id])
+  vendorId       String
+  vendor         Supplier           @relation(fields: [vendorId], references: [id])
+  receivedDate   DateTime           @default(now())
+  receivedBy     String?
+  notes          String?
+  items          GoodsReceiptItem[]
+  createdAt      DateTime           @default(now())
+
+  @@unique([tenantId, grnNumber])
+  @@index([tenantId, vendorId])
+}
+
+model GoodsReceiptItem {
+  id               String       @id @default(uuid())
+  goodsReceiptId   String
+  goodsReceipt     GoodsReceipt @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  productId        String
+  product          Product      @relation(fields: [productId], references: [id])
+  orderedQuantity  Decimal      @db.Decimal(12, 2)
+  receivedQuantity Decimal      @db.Decimal(12, 2)
+  damagedQuantity  Decimal      @default(0.0) @db.Decimal(12, 2)
+  batchNumber      String?
+  expiryDate       DateTime?
+  costPerUnit      Decimal      @db.Decimal(12, 2)
+
+  @@index([goodsReceiptId])
+  @@index([productId])
+}
+
+model PurchaseBill {
+  id             String          @id @default(uuid())
+  tenantId       String
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  billNumber     String
+  poId           String?
+  purchaseOrder  PurchaseOrder?  @relation(fields: [poId], references: [id])
+  vendorId       String
+  vendor         Supplier        @relation(fields: [vendorId], references: [id])
+  billDate       DateTime        @default(now())
+  dueDate        DateTime?
+  subtotal       Decimal         @db.Decimal(12, 2)
+  taxAmount      Decimal         @db.Decimal(12, 2)
+  totalAmount    Decimal         @db.Decimal(12, 2)
+  paidAmount     Decimal         @default(0.0) @db.Decimal(12, 2)
+  balanceDue     Decimal         @db.Decimal(12, 2)
+  status         String          @default("PENDING") // PENDING, PARTIALLY_PAID, PAID, CANCELLED
+  itemsJson      String?
+  notes          String?
+  payments       VendorPayment[]
+  createdAt      DateTime        @default(now())
+
+  @@unique([tenantId, billNumber])
+  @@index([tenantId, vendorId])
+  @@index([status])
+}
+
+model VendorPayment {
+  id             String        @id @default(uuid())
+  tenantId       String
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  paymentNumber  String
+  vendorId       String
+  vendor         Supplier      @relation(fields: [vendorId], references: [id])
+  purchaseBillId String?
+  purchaseBill   PurchaseBill? @relation(fields: [purchaseBillId], references: [id])
+  amount         Decimal       @db.Decimal(12, 2)
+  paymentMethod  String        // BANK_TRANSFER, UPI, CHEQUE, CASH
+  transactionRef String?
+  paymentDate    DateTime      @default(now())
+  notes          String?
+
+  @@unique([tenantId, paymentNumber])
+  @@index([tenantId, vendorId])
+}
+
+model Invoice {
+  id              String        @id @default(uuid())
+  tenantId        String
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoiceNumber   String
+  classification  String        @default("SERVICE") // SERVICE, PRODUCT_RETAIL, PRODUCT_WHOLESALE
+  billingType     String        @default("SERVICE") // SERVICE, RETAIL, WHOLESALE
+  quotationId     String?
+  jobCardId       String?       @unique
+  jobCard         JobCard?      @relation(fields: [jobCardId], references: [id])
+  customerId      String
+  customer        Customer      @relation(fields: [customerId], references: [id])
+  branchId        String?
+  branch          Branch?       @relation(fields: [branchId], references: [id])
+  currency        String        @default("INR")
+  currencySymbol  String        @default("₹")
+  exchangeRate    Decimal       @default(1.0) @db.Decimal(12, 6)
+  subtotal        Decimal       @db.Decimal(12, 2)
+  discount        Decimal       @default(0.0) @db.Decimal(12, 2)
+  taxableAmount   Decimal       @db.Decimal(12, 2)
+  cgst            Decimal       @default(0.0) @db.Decimal(12, 2)
+  sgst            Decimal       @default(0.0) @db.Decimal(12, 2)
+  igst            Decimal       @default(0.0) @db.Decimal(12, 2)
+  totalAmount     Decimal       @db.Decimal(12, 2)
+  advanceAdjusted Decimal       @default(0.0) @db.Decimal(12, 2)
+  balanceDue      Decimal       @default(0.0) @db.Decimal(12, 2)
+  status          String        @default("ISSUED") // DRAFT, ISSUED, PAID, PARTIALLY_PAID, OVERDUE, CANCELLED
+  isGstInclusive  Boolean       @default(false)
+  pdfUrl          String?
+  customerGstin   String?
+  stateCode       String?
+  termsConditions String?
+  dueDate         DateTime
+  items           InvoiceItem[]
+  payments        Payment[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([tenantId, invoiceNumber])
+  @@index([tenantId, status])
+  @@index([tenantId, classification])
+  @@index([tenantId, balanceDue])
+  @@index([customerId])
+}
+
+model InvoiceItem {
+  id           String   @id @default(uuid())
+  invoiceId    String
+  invoice      Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  productId    String?
+  product      Product? @relation(fields: [productId], references: [id])
+  productImage String?
+  description  String
+  hsnSac       String   @default("998729") // Maintenance and repair services or goods HSN
+  quantity     Decimal  @default(1.0) @db.Decimal(12, 2)
+  unit         String?  @default("Nos")
+  gstRate      Decimal  @default(18.0) @db.Decimal(5, 2)
+  taxAmount    Decimal  @default(0.0) @db.Decimal(12, 2)
+  discount     Decimal  @default(0.0) @db.Decimal(12, 2)
+  rate         Decimal  @db.Decimal(12, 2)
+  amount       Decimal  @db.Decimal(12, 2)
+
+  @@index([invoiceId])
+  @@index([productId])
+}
+
+model DailyBusinessReport {
+  id                      String   @id @default(uuid())
+  tenantId                String
+  tenant                  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  reportDate              DateTime @default(now())
+  serviceRevenue          Decimal  @default(0.0) @db.Decimal(12, 2)
+  productRetailRevenue    Decimal  @default(0.0) @db.Decimal(12, 2)
+  productWholesaleRevenue Decimal  @default(0.0) @db.Decimal(12, 2)
+  totalCollections        Decimal  @default(0.0) @db.Decimal(12, 2)
+  pendingReceivables      Decimal  @default(0.0) @db.Decimal(12, 2)
+  vendorPayables          Decimal  @default(0.0) @db.Decimal(12, 2)
+  purchasesTotal          Decimal  @default(0.0) @db.Decimal(12, 2)
+  taxCollected            Decimal  @default(0.0) @db.Decimal(12, 2)
+  serviceJobsCount        Int      @default(0)
+  productInvoicesCount    Int      @default(0)
+  quotationsCount         Int      @default(0)
+  quotationsAcceptedCount Int      @default(0)
+  lowStockItemsCount      Int      @default(0)
+  deadStockValuation      Decimal  @default(0.0) @db.Decimal(12, 2)
+  executiveSummary        String?
+  aiInsightsJson          String?  // Array of data-grounded insights
+  createdAt               DateTime @default(now())
+
+  @@unique([tenantId, reportDate])
+  @@index([tenantId, reportDate])
+}
+
+model Payment {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  paymentNumber  String
+  invoiceId      String
+  invoice        Invoice  @relation(fields: [invoiceId], references: [id])
+  customerId     String?
+  branchId       String?
+  branch         Branch?  @relation(fields: [branchId], references: [id])
+  currency       String   @default("INR")
+  currencySymbol String   @default("₹")
+  exchangeRate   Decimal  @default(1.0) @db.Decimal(12, 6)
+  amount         Decimal  @db.Decimal(12, 2)
+  refundedAmount Decimal  @default(0.0) @db.Decimal(12, 2)
+  status         String   @default("SUCCESS") // SUCCESS, PENDING, FAILED, REFUNDED
+  paymentMethod  String   // UPI, CREDIT_CARD, CASH, NET_BANKING
+  transactionRef String?
+  paymentDate    DateTime @default(now())
+  notes          String?
+
+  @@unique([tenantId, paymentNumber])
+  @@index([tenantId])
+  @@index([invoiceId])
+}
+
+model Expense {
+  id            String   @id @default(uuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId      String?
+  title         String
+  category      String   // Rent, Electricity, Tools, Consumables, Salaries, Marketing, Utilities
+  currency      String   @default("INR")
+  currencySymbol String  @default("₹")
+  exchangeRate  Decimal  @default(1.0) @db.Decimal(12, 6)
+  amount        Decimal  @db.Decimal(12, 2)
+  paymentMethod String
+  date          DateTime @default(now())
+  vendor        String?
+  notes         String?
+
+  @@index([tenantId, category])
+}
+
+model AccountingAdjustment {
+  id                  String   @id @default(uuid())
+  tenantId            String
+  tenant              Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branchId            String?
+  branch              Branch?  @relation(fields: [branchId], references: [id])
+  adjustmentNumber    String
+  amount              Decimal  @db.Decimal(12, 2)
+  adjustmentType      String   // CREDIT, DEBIT, OPENING_BALANCE, REVENUE_CORRECTION, WRITE_OFF
+  reason              String
+  supportingReference String?
+  authorizedUser      String
+  approvalStatus      String   @default("APPROVED") // APPROVED, PENDING, REJECTED
+  effectiveDate       DateTime @default(now())
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@unique([tenantId, adjustmentNumber])
+  @@index([tenantId, approvalStatus])
+  @@index([tenantId, branchId])
+}
+
+model Campaign {
+  id               String   @id @default(uuid())
+  tenantId         String
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name             String
+  objective        String   // Lead Generation, Brand Awareness, Festival Discount
+  source           String   // META_ADS, INSTAGRAM, GOOGLE, WHATSAPP
+  budget           Decimal  @db.Decimal(12, 2)
+  spent            Decimal  @default(0.0) @db.Decimal(12, 2)
+  leadsGenerated   Int      @default(0)
+  conversionsCount Int      @default(0)
+  revenueGenerated Decimal  @default(0.0) @db.Decimal(12, 2)
+  startDate        DateTime
+  endDate          DateTime
+  status           String   @default("ACTIVE") // ACTIVE, PAUSED, COMPLETED
+
+  @@index([tenantId, status])
+}
+
+model SupportTicket {
+  id              String   @id @default(uuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  ticketNumber    String
+  customerId      String
+  customer        Customer @relation(fields: [customerId], references: [id])
+  vehicleId       String?
+  vehicle         Vehicle? @relation(fields: [vehicleId], references: [id])
+  category        String   // Service Complaint, Coating Flake, PPF Bubble, Warranty, Billing
+  priority        String   @default("MEDIUM") // LOW, MEDIUM, HIGH, URGENT
+  status          String   @default("OPEN") // OPEN, ASSIGNED, IN_PROGRESS, RESOLVED, CLOSED
+  subject         String
+  description     String
+  assignedTo      String?
+  resolutionNotes String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([tenantId, ticketNumber])
+  @@index([tenantId, status])
+  @@index([customerId])
+}
+
+model Warranty {
+  id             String   @id @default(uuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  warrantyNumber String
+  customerId     String
+  customer       Customer @relation(fields: [customerId], references: [id])
+  vehicleId      String
+  vehicle        Vehicle  @relation(fields: [vehicleId], references: [id])
+  serviceName    String   // 5-Year Graphene Ceramic, 7-Year TPU PPF
+  productSerial  String?
+  startDate      DateTime @default(now())
+  endDate        DateTime
+  status         String   @default("ACTIVE") // ACTIVE, EXPIRED, CLAIMED
+  terms          String?
+  createdAt      DateTime @default(now())
+
+  @@unique([tenantId, warrantyNumber])
+  @@index([tenantId, status])
+  @@index([customerId])
+  @@index([vehicleId])
+}
+
+model AutomationWorkflow {
+  id               String                @id @default(uuid())
+  tenantId         String
+  tenant           Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name             String
+  triggerEvent     String                // NEW_LEAD, JOB_STAGE_CHANGE, INVOICE_GENERATED, PAYMENT_PENDING, VEHICLE_DELIVERED, QC_FAILED, INVENTORY_LOW, SCHEDULED_DAILY_SUMMARY
+  channel          String                // WHATSAPP, EMAIL, SMS, IN_APP
+  templateText     String
+  conditionsJson   String?               // JSON criteria for workflow matching
+  actionsJson      String?               // JSON array of actions (e.g. create_task, notify, send_communication)
+  requiresApproval Boolean               @default(false)
+  executions       AutomationExecution[]
+  active           Boolean               @default(true)
+  createdAt        DateTime              @default(now())
+
+  @@index([tenantId, triggerEvent])
+}
+
+model AutomationExecution {
+  id             String             @id @default(uuid())
+  tenantId       String
+  tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  workflowId     String
+  workflow       AutomationWorkflow @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+  triggerEvent   String
+  status         String             @default("COMPLETED") // RUNNING, PENDING_APPROVAL, COMPLETED, FAILED
+  stepLogs       String             // JSON summary of executed actions
+  errorMessage   String?
+  idempotencyKey String?
+  createdAt      DateTime           @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([workflowId])
+}
+
+model ActionApproval {
+  id              String    @id @default(uuid())
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actionType      String    // SEND_COMMUNICATION, STAGE_TRANSITION, REWORK_ORDER, INVOICE_ADJUSTMENT
+  title           String
+  description     String
+  payload         String    // JSON parameters for action
+  status          String    @default("PENDING") // PENDING, APPROVED, REJECTED
+  requestedBy     String    @default("AI_COPILOT") // AI_COPILOT, AUTOMATION_ENGINE, USER
+  approvedBy      String?
+  rejectionReason String?
+  approvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([tenantId, status])
+}
+
+model CommunicationLog {
+  id        String   @id @default(uuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  recipient String
+  channel   String   // WHATSAPP, EMAIL, SMS
+  template  String?
+  content   String
+  status    String   // SENT, DELIVERED, READ, SIMULATED
+  relatedId String?  // JobCard or Invoice ID
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, channel])
+}
+
+model VehiclePanelProgress {
+  id                String    @id @default(uuid())
+  jobCardId         String
+  jobCard           JobCard   @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  panelCode         String    // HOOD, FRONT_BUMPER, ROOF, DOOR_FL, DOOR_FR, DOOR_RL, DOOR_RR, QUARTER_L, QUARTER_R, REAR_BUMPER, TRUNK, GLASS, WHEELS
+  panelName         String    // Front Hood, Front Bumper, etc.
+  status            String    @default("PENDING") // PENDING, INSPECTION, APPROVED, PREPARATION, IN_PROGRESS, QUALITY_CHECK, COMPLETED
+  serviceName       String?   // e.g. Full TPU PPF, 10H Ceramic
+  beforePhotoUrl    String?
+  afterPhotoUrl     String?
+  notes             String?
+  isCustomerVisible Boolean   @default(true)
+  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime  @default(now())
+
+  @@unique([jobCardId, panelCode])
+  @@index([jobCardId])
+}
+
+model PlatformLead {
+  id                      String                  @id @default(uuid())
+  businessName            String
+  contactPerson           String
+  email                   String
+  phone                   String
+  city                    String?
+  state                   String?
+  businessCategory        String?                 // DETAILING_STUDIO, PPF_CERAMIC, CAR_MODIFICATION, GARAGE_CHAIN, OTHER
+  branchCount             Int                     @default(1)
+  employeeCount           Int                     @default(5)
+  interestedPlan          String                  @default("BUSINESS") // STARTER, BUSINESS, ENTERPRISE, CUSTOM
+  stage                   String                  @default("NEW") // NEW, QUALIFIED, REQUIREMENTS_REVIEW, PROPOSAL_SENT, NEGOTIATION, WON, LOST
+  customRequirements      String?
+  integrationRequirements String?
+  expectedUsage           String?
+  estimatedValue          Decimal?                @db.Decimal(12, 2)
+  assignedTo              String?
+  notes                   String?
+  source                  String?                 @default("WEBSITE_PRICING")
+  activities              PlatformSalesActivity[]
+  createdAt               DateTime                @default(now())
+  updatedAt               DateTime                @updatedAt
+
+  @@index([stage])
+  @@index([email])
+}
+
+model PlatformSalesActivity {
+  id          String       @id @default(uuid())
+  leadId      String
+  lead        PlatformLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type        String       // NOTE, CALL, EMAIL, MEETING, PROPOSAL_SENT, STAGE_CHANGE
+  title       String
+  description String?
+  performedBy String?
+  createdAt   DateTime     @default(now())
+
+  @@index([leadId])
+}
+
+// ==========================================
+// 12. HUMAN RESOURCE MANAGEMENT SYSTEM (HRMS)
+// ==========================================
+
+model Attendance {
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId    String
+  employee      Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date          DateTime  @db.Date
+  checkIn       DateTime?
+  checkOut      DateTime?
+  status        String    @default("PRESENT") // PRESENT, ABSENT, HALF_DAY, LATE, ON_LEAVE, WEEKLY_OFF, HOLIDAY
+  workingHours  Float     @default(8.0)
+  overtimeHours Float     @default(0.0)
+  method        String    @default("MANUAL") // MANUAL, QR_KIOSK, GEO_PUNCH
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([tenantId, employeeId, date])
+  @@index([tenantId])
+  @@index([employeeId])
+  @@index([date])
+}
+
+model LeaveType {
+  id              String                 @id @default(uuid())
+  tenantId        String
+  tenant          Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code            String                 // CL, SL, EL, PL, CO, ML, PL_PAT, UNPAID
+  name            String                 // Casual Leave, Sick Leave, Earned Leave
+  daysAllowed     Int                    @default(12)
+  isPaid          Boolean                @default(true)
+  carryForward    Boolean                @default(false)
+  balances        EmployeeLeaveBalance[]
+  requests        LeaveRequest[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+}
+
+model EmployeeLeaveBalance {
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId    String
+  employee      Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveTypeId   String
+  leaveType     LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+  year          Int
+  totalDays     Int       @default(12)
+  usedDays      Float     @default(0.0)
+  pendingDays   Float     @default(0.0)
+
+  @@unique([employeeId, leaveTypeId, year])
+  @@index([tenantId])
+  @@index([employeeId])
+}
+
+model LeaveRequest {
+  id              String    @id @default(uuid())
+  tenantId        String
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId      String
+  employee        Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  leaveTypeId     String
+  leaveType       LeaveType @relation(fields: [leaveTypeId], references: [id], onDelete: Cascade)
+  startDate       DateTime  @db.Date
+  endDate         DateTime  @db.Date
+  daysCount       Float
+  reason          String
+  status          String    @default("PENDING") // PENDING, APPROVED, REJECTED, CANCELLED
+  approverId      String?
+  rejectionReason String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([tenantId])
+  @@index([employeeId])
+  @@index([status])
+}
+
+model PayrollRun {
+  id              String        @id @default(uuid())
+  tenantId        String
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  month           Int           // 1 to 12
+  year            Int           // e.g. 2026
+  status          String        @default("DRAFT") // DRAFT, SUBMITTED, APPROVED, DISBURSED
+  totalGross      Decimal       @default(0.00) @db.Decimal(14, 2)
+  totalDeductions Decimal       @default(0.00) @db.Decimal(14, 2)
+  totalNet        Decimal       @default(0.00) @db.Decimal(14, 2)
+  employeeCount   Int           @default(0)
+  approvedBy      String?
+  approvedAt      DateTime?
+  disbursedAt     DateTime?
+  items           PayrollItem[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([tenantId, month, year])
+  @@index([tenantId])
+}
+
+model PayrollItem {
+  id               String      @id @default(uuid())
+  tenantId         String
+  tenant           Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  payrollRunId     String
+  payrollRun       PayrollRun  @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
+  employeeId       String
+  employee         Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  daysInMonth      Int         @default(30)
+  payableDays      Float       @default(30.0)
+  unpaidDays       Float       @default(0.0)
+  basicSalary      Decimal     @db.Decimal(12, 2)
+  hra              Decimal     @db.Decimal(12, 2)
+  allowances       Decimal     @db.Decimal(12, 2)
+  incentives       Decimal     @default(0.00) @db.Decimal(12, 2)
+  overtimePay      Decimal     @default(0.00) @db.Decimal(12, 2)
+  grossSalary      Decimal     @db.Decimal(12, 2)
+  pfDeduction      Decimal     @default(0.00) @db.Decimal(12, 2)
+  esiDeduction     Decimal     @default(0.00) @db.Decimal(12, 2)
+  ptDeduction      Decimal     @default(0.00) @db.Decimal(12, 2)
+  tdsDeduction     Decimal     @default(0.00) @db.Decimal(12, 2)
+  totalDeductions  Decimal     @db.Decimal(12, 2)
+  netSalary        Decimal     @db.Decimal(12, 2)
+  paymentStatus    String      @default("PENDING") // PENDING, PAID, FAILED
+  paymentReference String?
+  paidAt           DateTime?
+  createdAt        DateTime    @default(now())
+
+  @@unique([payrollRunId, employeeId])
+  @@index([tenantId])
+  @@index([employeeId])
+}
+
+model TechnicianSkill {
+  id               String    @id @default(uuid())
+  tenantId         String
+  tenant           Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId       String
+  employee         Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  skillName        String    // PPF Installation, Ceramic Coating, Paint Correction, Detailing, etc.
+  proficiencyLevel Int       @default(3) // 1 = Trainee, 2 = Junior, 3 = Intermediate, 4 = Senior, 5 = Master
+  certified        Boolean   @default(false)
+  certifyingBody   String?   // XPEL, Gtechniq, Rupes, 3M, Menzerna
+  certifiedAt      DateTime?
+  expiresAt        DateTime?
+
+  @@index([tenantId])
+  @@index([employeeId])
+}
+
+model EmployeeDocument {
+  id             String    @id @default(uuid())
+  tenantId       String
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId     String
+  employee       Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  category       String    // ID_PROOF, ADDRESS_PROOF, OFFER_LETTER, CERTIFICATE, CONTRACT, BANK_PROOF, EXIT
+  title          String
+  fileUrl        String
+  fileSize       String?
+  expiryDate     DateTime?
+  verified       Boolean   @default(false)
+  verifiedBy     String?
+  createdAt      DateTime  @default(now())
+
+  @@index([tenantId])
+  @@index([employeeId])
+}
+
+model EmployeeInsurance {
+  id            String    @id @default(uuid())
+  tenantId      String
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId    String
+  employee      Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  policyType    String    // GROUP_HEALTH, ACCIDENTAL_COVER, LIFE_TERM, ESI
+  providerName  String    // Star Health, HDFC ERGO, ICICI Lombard, ESIC
+  policyNumber  String
+  coverageAmount Decimal  @db.Decimal(12, 2)
+  validFrom     DateTime
+  validTill     DateTime
+  dependentsCovered Int   @default(0)
+  status        String    @default("ACTIVE") // ACTIVE, EXPIRED, CLAIM_PENDING
+
+  @@index([tenantId])
+  @@index([employeeId])
+}
+
+model PerformanceReview {
+  id                String    @id @default(uuid())
+  tenantId          String
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId        String
+  employee          Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  periodMonth       Int
+  periodYear        Int
+  jobsCompleted     Int       @default(0)
+  panelsHandled     Int       @default(0)
+  qcPassRate        Float     @default(100.0)
+  reworkCount       Int       @default(0)
+  customerRating    Float     @default(5.0)
+  overallScore      Float     @default(4.5)
+  reviewerNotes     String?
+  reviewedBy        String?
+  createdAt         DateTime  @default(now())
+
+  @@index([tenantId])
+  @@index([employeeId])
+}
+
+model EmployeeExit {
+  id               String    @id @default(uuid())
+  tenantId         String
+  tenant           Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  employeeId       String    @unique
+  employee         Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  resignationDate  DateTime
+  noticePeriodDays Int       @default(30)
+  lastWorkingDay   DateTime
+  reason           String?
+  settlementStatus String    @default("PENDING") // PENDING, SETTLED
+  assetsReturned   Boolean   @default(false)
+  clearanceGiven   Boolean   @default(false)
+  exitInterviewNotes String?
+  createdAt        DateTime  @default(now())
+
+  @@index([tenantId])
+}
