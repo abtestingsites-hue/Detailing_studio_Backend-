@@ -56,10 +56,13 @@ export interface ListProductsQuery {
 }
 
 export class ProductService {
+  private static seededTenants = new Set<string>();
+
   /**
    * Seed / Ensure initial categories & brands (UMI, Rodim, standard detailing categories)
    */
   static async ensureDefaultCategoriesAndBrands(tenantId: string) {
+    if (this.seededTenants.has(tenantId)) return;
     // 1. Initial Brands: UMI, Rodim
     const defaultBrands = [
       { name: 'UMI', code: 'UMI', isPpfSpecialist: true, description: 'Premium TPU Paint Protection Film & Architectural Coatings' },
@@ -119,6 +122,7 @@ export class ProductService {
         }
       });
     }
+    this.seededTenants.add(tenantId);
   }
 
   /**
